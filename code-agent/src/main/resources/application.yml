@@ -1,0 +1,82 @@
+spring:
+  main:
+    allow-bean-definition-overriding: true
+  application:
+    name: CodeAgent-AI
+  mongodb:
+    uri: ${SPRING_MONGODB_URI:mongodb://${MONGODB_HOST:localhost}:${MONGODB_PORT:27017}/${MONGODB_DATABASE:code_agent}}
+  data:
+    mongodb:
+      auto-index-creation: true
+  mail:
+    host: ${SMTP_HOST:smtp.gmail.com}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:elifshah17@gmail.com}
+    password: ${SMTP_PASSWORD:hdrv xfon trff ipex}
+    properties:
+      mail:
+        smtp:
+          auth: ${SMTP_AUTH:true}
+          starttls:
+            enable: ${SMTP_STARTTLS:true}
+            required: true
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  info:
+    env:
+      enabled: false
+
+code-agent:
+  expected-mongo-database: ${MONGODB_DATABASE:code_agent}
+  github:
+    api-token: ${GITHUB_TOKEN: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}
+    webhook-secret: ${GITHUB_WEBHOOK_SECRET:2f4aef1a0ddf00240f7cfb682bb89e5d056548a0a23e2c6258a19aea4df31a18}
+  scans:
+    worker-delay-ms: ${SCAN_WORKER_DELAY_MS:1500}
+    max-attempts: ${SCAN_MAX_ATTEMPTS:3}
+    scheduler-cron: ${SCAN_SCHEDULER_CRON:0 * * * * *}
+  security:
+    username: ${CODE_AGENT_SECURITY_USERNAME:local-admin}
+    password: ${CODE_AGENT_SECURITY_PASSWORD:YourStrongPassword123!}
+  approval:
+    # Comma-separated username=email entries; keep reviewer identities under administrator control.
+    reviewers: ${CODE_AGENT_APPROVAL_REVIEWERS:local-admin=shahanshahg98@gmail.com}
+    token-ttl: ${CODE_AGENT_APPROVAL_TOKEN_TTL:PT24H}
+    public-base-url: ${CODE_AGENT_PUBLIC_BASE_URL:http://localhost:8080}
+  patch-pipeline:
+    github-token: ${GITHUB_TOKEN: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}
+    sandbox-image: ${CODE_AGENT_SANDBOX_IMAGE:codeagent-maven-sandbox:21}
+    sandbox-timeout: ${CODE_AGENT_SANDBOX_TIMEOUT:PT5M}
+    git-timeout: ${CODE_AGENT_GIT_TIMEOUT:PT30S}
+    memory-mb: ${CODE_AGENT_SANDBOX_MEMORY_MB:1024}
+    cpu-count: ${CODE_AGENT_SANDBOX_CPUS:2}
+    pids-limit: ${CODE_AGENT_SANDBOX_PIDS:128}
+    max-patch-bytes: ${CODE_AGENT_MAX_PATCH_BYTES:500000}
+    branch-prefix: ${CODE_AGENT_BRANCH_PREFIX:codeagent/approved-}
+
+  rate-limit:
+    requests-per-minute: 60
+    webhook-requests-per-minute: 120
+    max-tracked-clients: 10000
+
+logging:
+  level:
+    root: INFO
+    com.shah.codeagent: INFO
+    org.springframework.data.mongodb: INFO

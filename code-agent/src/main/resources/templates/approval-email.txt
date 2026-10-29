@@ -1,0 +1,16 @@
+Hello {{reviewer}},
+
+A CodeAgent AI patch is ready for your review.
+
+Title: {{title}}
+Proposal: {{proposalId}}
+Patch SHA-256: {{patchHash}}
+
+Open the review link: {{approvalLink}}
+
+One-time approval token (submit in the POST request body, never in a URL):
+{{token}}
+
+To approve or reject, sign in as the reviewer account assigned to this request and submit your decision. The link token alone is not sufficient to authorize a decision. The token expires and can be used for one decision only.
+
+If you were not expecting this email, do not use the link and contact your CodeAgent administrator.

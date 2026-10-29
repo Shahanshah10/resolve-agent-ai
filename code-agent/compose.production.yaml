@@ -1,0 +1,72 @@
+services:
+  mongodb:
+    image: mongo:8
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Set MONGO_ROOT_USERNAME in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in .env}
+      MONGO_INITDB_DATABASE: ${MONGODB_DATABASE:?Set MONGODB_DATABASE in .env}
+      MONGO_APP_DATABASE: ${MONGODB_DATABASE:?Set MONGODB_DATABASE in .env}
+      MONGO_APP_USERNAME: ${MONGO_APP_USERNAME:?Set MONGO_APP_USERNAME in .env}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?Set MONGO_APP_PASSWORD in .env}
+    volumes:
+      - code-agent-mongo-data:/data/db
+      - ./docker/mongo-init/01-create-app-user.js:/docker-entrypoint-initdb.d/01-create-app-user.js:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    security_opt: [no-new-privileges:true]
+
+  app:
+    build: .
+    image: code-agent:phase5
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8080
+      MONGODB_DATABASE: ${MONGODB_DATABASE:?Set MONGODB_DATABASE in .env}
+      SPRING_MONGODB_URI: ${SPRING_MONGODB_URI:?Set URL-encoded app-user URI in .env}
+      CODE_AGENT_SECURITY_USERNAME: ${CODE_AGENT_SECURITY_USERNAME:?Set CODE_AGENT_SECURITY_USERNAME in .env}
+      CODE_AGENT_SECURITY_PASSWORD: ${CODE_AGENT_SECURITY_PASSWORD:?Set CODE_AGENT_SECURITY_PASSWORD in .env}
+      CODE_AGENT_SECURITY_ROLES: ${CODE_AGENT_SECURITY_ROLES:-DEVELOPER,REVIEWER,ADMIN}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:?Set GITHUB_WEBHOOK_SECRET in .env}
+      SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST in .env}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_AUTH: ${SMTP_AUTH:-true}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      CODE_AGENT_APPROVAL_REVIEWERS: ${CODE_AGENT_APPROVAL_REVIEWERS:?Set CODE_AGENT_APPROVAL_REVIEWERS in .env}
+      CODE_AGENT_PUBLIC_BASE_URL: ${CODE_AGENT_PUBLIC_BASE_URL:?Set public HTTPS URL in .env}
+      CODE_AGENT_RATE_LIMIT_PER_MINUTE: ${CODE_AGENT_RATE_LIMIT_PER_MINUTE:-60}
+      CODE_AGENT_WEBHOOK_RATE_LIMIT_PER_MINUTE: ${CODE_AGENT_WEBHOOK_RATE_LIMIT_PER_MINUTE:-120}
+    ports:
+      - "127.0.0.1:${SERVER_PORT:-8080}:8080"
+    networks: [backend]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+networks:
+  backend:
+
+
+volumes:
+  code-agent-mongo-data:

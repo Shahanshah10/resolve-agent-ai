@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><body>
+<h2>CodeAgent AI patch review required</h2>
+<p>Hello {{reviewer}},</p>
+<p>A proposed patch is ready for your review.</p>
+<ul><li><strong>Title:</strong> {{title}}</li><li><strong>Proposal:</strong> {{proposalId}}</li><li><strong>Patch SHA-256:</strong> <code>{{patchHash}}</code></li></ul>
+<p><a href="{{approvalLink}}">Open review details</a></p>
+<p><strong>One-time token</strong> (submit in the POST request body, never in a URL):</p><p><code>{{token}}</code></p>
+<p>Signing in as the reviewer assigned to this request is required. Possessing this link alone does not authorize approval. The token expires and can be used for one decision only.</p>
+<p>If you were not expecting this email, do not use the link and contact your CodeAgent administrator.</p>
+</body></html>

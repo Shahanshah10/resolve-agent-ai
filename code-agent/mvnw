@@ -1,0 +1,20 @@
+#!/bin/sh
+# Lightweight wrapper bootstrap for environments without Maven installed.
+set -eu
+BASE_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MAVEN_VERSION=3.9.11
+WRAPPER_DIR="${HOME:-/tmp}/.m2/wrapper/dists/apache-maven-${MAVEN_VERSION}"
+MAVEN_HOME="$WRAPPER_DIR/apache-maven-${MAVEN_VERSION}"
+if [ ! -x "$MAVEN_HOME/bin/mvn" ]; then
+  mkdir -p "$WRAPPER_DIR"
+  ARCHIVE="$WRAPPER_DIR/apache-maven-${MAVEN_VERSION}-bin.zip"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/apache-maven-${MAVEN_VERSION}-bin.zip" -o "$ARCHIVE"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/apache-maven-${MAVEN_VERSION}-bin.zip" -O "$ARCHIVE"
+  else
+    echo "Maven is not installed and neither curl nor wget is available." >&2; exit 1
+  fi
+  unzip -q -o "$ARCHIVE" -d "$WRAPPER_DIR"
+fi
+exec "$MAVEN_HOME/bin/mvn" -f "$BASE_DIR/pom.xml" "$@"
