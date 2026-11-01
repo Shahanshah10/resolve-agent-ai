@@ -45,8 +45,8 @@ management:
 code-agent:
   expected-mongo-database: ${MONGODB_DATABASE:code_agent}
   github:
-    api-token: ${GITHUB_TOKEN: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}
-    webhook-secret: ${GITHUB_WEBHOOK_SECRET:2f4aef1a0ddf00240f7cfb682bb89e5d056548a0a23e2c6258a19aea4df31a18}
+    api-token: ${GITHUB_TOKEN:}
+    webhook-secret: ${GITHUB_WEBHOOK_SECRET:}
   scans:
     worker-delay-ms: ${SCAN_WORKER_DELAY_MS:1500}
     max-attempts: ${SCAN_MAX_ATTEMPTS:3}
@@ -55,14 +55,14 @@ code-agent:
     reconciliation-delay-ms: ${PULL_REQUEST_RECONCILIATION_DELAY_MS:60000}
   security:
     username: ${CODE_AGENT_SECURITY_USERNAME:local-admin}
-    password: ${CODE_AGENT_SECURITY_PASSWORD:YourStrongPassword123!}
+    password: ${CODE_AGENT_SECURITY_PASSWORD:}
   approval:
     # Comma-separated username=email entries; keep reviewer identities under administrator control.
-    reviewers: ${CODE_AGENT_APPROVAL_REVIEWERS:local-admin=shahanshahg98@gmail.com}
+    reviewers: ${CODE_AGENT_APPROVAL_REVIEWERS:local-admin=}
     token-ttl: ${CODE_AGENT_APPROVAL_TOKEN_TTL:PT24H}
     public-base-url: ${CODE_AGENT_PUBLIC_BASE_URL:http://localhost:8080}
   patch-pipeline:
-    github-token: ${GITHUB_TOKEN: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}
+    github-token: ${GITHUB_TOKEN:}
     sandbox-image: ${CODE_AGENT_SANDBOX_IMAGE:codeagent-maven-sandbox:21}
     sandbox-timeout: ${CODE_AGENT_SANDBOX_TIMEOUT:PT5M}
     git-timeout: ${CODE_AGENT_GIT_TIMEOUT:PT30S}
