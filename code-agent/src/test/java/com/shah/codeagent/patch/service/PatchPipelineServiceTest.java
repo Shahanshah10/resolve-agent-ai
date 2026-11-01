@@ -5,6 +5,7 @@ import com.shah.codeagent.approval.persistence.PatchProposalRepository;
 import com.shah.codeagent.patch.config.PatchPipelineProperties;
 import com.shah.codeagent.patch.domain.PatchAuditEvent;
 import com.shah.codeagent.patch.domain.PatchValidationJob;
+import com.shah.codeagent.patch.domain.RepositoryPullRequest;
 import com.shah.codeagent.patch.git.GitHubPullRequestClient;
 import com.shah.codeagent.patch.git.GitProcess;
 import com.shah.codeagent.patch.persistence.PatchAuditRepository;
@@ -24,6 +25,7 @@ import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.transport.RefSpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -37,6 +39,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
@@ -70,6 +73,7 @@ class PatchPipelineServiceTest {
     @Mock private PatchPipelineProperties properties;
     @Mock private PatchProposal proposal;
 
+    @TempDir Path temp;
     private PatchPipelineService service;
 
     @BeforeEach
@@ -267,7 +271,7 @@ class PatchPipelineServiceTest {
 
             assertFailure(result, "VALIDATION_FAILED");
             assertTrue(result.getFailureMessage().contains("exceeded timeout"));
-            verify(pullRequests, never()).createPullRequest(
+            verify(pullRequests, never()).createPullRequestDetails(
                     anyString(), anyString(), anyString(), anyString(), anyString(), anyString());
         }
     }
@@ -284,7 +288,7 @@ class PatchPipelineServiceTest {
 
             assertFailure(result, "VALIDATION_FAILED");
             assertTrue(result.getFailureMessage().contains("Exit code=1"));
-            verify(pullRequests, never()).createPullRequest(
+            verify(pullRequests, never()).createPullRequestDetails(
                     anyString(), anyString(), anyString(), anyString(), anyString(), anyString());
         }
     }
@@ -301,7 +305,7 @@ class PatchPipelineServiceTest {
 
             assertFailure(result, "VALIDATION_FAILED");
             assertTrue(result.getFailureMessage().contains("modified tracked or untracked"));
-            verify(pullRequests, never()).createPullRequest(
+            verify(pullRequests, never()).createPullRequestDetails(
                     anyString(), anyString(), anyString(), anyString(), anyString(), anyString());
         }
     }
@@ -321,7 +325,7 @@ class PatchPipelineServiceTest {
 
             assertFailure(result, "VALIDATION_FAILED");
             assertTrue(result.getFailureMessage().contains("approval state changed"));
-            verify(pullRequests, never()).createPullRequest(
+            verify(pullRequests, never()).createPullRequestDetails(
                     anyString(), anyString(), anyString(), anyString(), anyString(), anyString());
         }
     }
@@ -331,8 +335,10 @@ class PatchPipelineServiceTest {
         prepareRepository();
         when(sandbox.runTests(any(Path.class)))
                 .thenReturn(new SandboxRunner.Result(true, 0, "passed", false));
-        when(pullRequests.createPullRequest(anyString(), anyString(), anyString(),
-                anyString(), anyString(), anyString())).thenReturn("https://github.com/acme/app/pull/42");
+        when(pullRequests.createPullRequestDetails(anyString(), anyString(), anyString(),
+                anyString(), anyString(), anyString()))
+                .thenReturn(new GitHubPullRequestClient.PullRequestDetails(42,
+                        "https://github.com/acme/app/pull/42"));
 
         CheckoutCommand checkout = mock(CheckoutCommand.class);
         AddCommand add = mock(AddCommand.class);
@@ -382,10 +388,10 @@ class PatchPipelineServiceTest {
             assertTrue(result.getBranchName().startsWith("codeagent/approved-"));
             assertEquals(1, result.getAttempts());
             verify(sandbox).runTests(any(Path.class));
-            verify(pullRequests).createPullRequest(
+            verify(pullRequests).createPullRequestDetails(
                     eq("acme"), eq("app"), eq(result.getBranchName()), eq("main"),
                     eq("[CodeAgent] Fix null handling"), contains("Approved patch SHA-256"));
-            verify(jobs, times(3)).save(any(PatchValidationJob.class));
+            verify(jobs, times(4)).save(any(PatchValidationJob.class));
 
             ArgumentCaptor<PatchAuditEvent> auditCaptor =
                     ArgumentCaptor.forClass(PatchAuditEvent.class);
@@ -393,6 +399,51 @@ class PatchPipelineServiceTest {
             assertTrue(auditCaptor.getAllValues().stream()
                     .anyMatch(event -> event.getEvent().equals("PULL_REQUEST_CREATED")));
         }
+    }
+
+    @Test
+    void validatesTwoApprovedIssuePatchesIndependentlyBeforePipelineWork() {
+        String firstPatch = "diff --git a/src/First.java b/src/First.java\n"
+                + "index 1111111..2222222 100644\n--- a/src/First.java\n+++ b/src/First.java\n"
+                + "@@ -1 +1 @@\n-old first\n+new first\n";
+        String secondPatch = "diff --git a/src/Second.java b/src/Second.java\n"
+                + "index 3333333..4444444 100644\n--- a/src/Second.java\n+++ b/src/Second.java\n"
+                + "@@ -1 +1 @@\n-old second\n+new second\n";
+        PatchProposal first = approvedProposal("proposal-1", firstPatch);
+        PatchProposal second = approvedProposal("proposal-2", secondPatch);
+        when(proposals.findById("proposal-1")).thenReturn(Optional.of(first));
+        when(proposals.findById("proposal-2")).thenReturn(Optional.of(second));
+        PatchPipelineService validatingService = new PatchPipelineService(proposals, repositories, jobs, audits,
+                new PatchPathValidator(), sandbox, pullRequests, properties);
+        RepositoryPullRequest pullRequest = new RepositoryPullRequest(REPOSITORY_ID,
+                List.of("issue-1", "issue-2"), List.of("proposal-1", "proposal-2"),
+                "repo:batch-key", ACTOR, Instant.now());
+
+        PatchValidationJob result = validatingService.validateAndPublishBatch(
+                pullRequest, List.of(first, second), ACTOR);
+
+        assertFailure(result, "VALIDATION_FAILED");
+        assertTrue(result.getFailureMessage().contains("Repository is missing or inactive."));
+    }
+
+    @Test
+    void appliesTwoApprovedIssuePatchFilesSequentially() throws Exception {
+        Files.writeString(temp.resolve("First.java"), "old first\n");
+        Files.writeString(temp.resolve("Second.java"), "old second\n");
+        try (Git git = Git.init().setDirectory(temp.toFile()).call()) {
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("baseline").setAuthor("test", "test@example.com").call();
+        }
+        String firstPatch = "diff --git a/First.java b/First.java\n"
+                + "--- a/First.java\n+++ b/First.java\n@@ -1 +1 @@\n-old first\n+new first\n";
+        String secondPatch = "diff --git a/Second.java b/Second.java\n"
+                + "--- a/Second.java\n+++ b/Second.java\n@@ -1 +1 @@\n-old second\n+new second\n";
+
+        service.applyPatch(temp, firstPatch, 0);
+        service.applyPatch(temp, secondPatch, 1);
+
+        assertEquals("new first\n", Files.readString(temp.resolve("First.java")));
+        assertEquals("new second\n", Files.readString(temp.resolve("Second.java")));
     }
 
     @Test
@@ -456,6 +507,14 @@ class PatchPipelineServiceTest {
 
     private void approveProposal() {
         when(proposal.getStatus()).thenReturn("APPROVED");
+    }
+
+    private static PatchProposal approvedProposal(String id, String patch) {
+        PatchProposal result = new PatchProposal(REPOSITORY_ID, id.replace("proposal", "issue"),
+                "revision-1", id, patch, sha256(patch), ACTOR, Instant.now());
+        ReflectionTestUtils.setField(result, "id", id);
+        result.setStatus("APPROVED");
+        return result;
     }
 
     private RepositoryRegistration prepareRepository() {

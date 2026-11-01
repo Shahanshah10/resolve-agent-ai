@@ -22,7 +22,7 @@ Set `VITE_API_BASE_URL` in `.env` to the backend origin and restart Vite after c
 VITE_API_BASE_URL=http://localhost:8080
 ```
 
-Authenticate from the Connect repository dialog with the backend username and password. Credentials are kept in browser `sessionStorage` for the current tab session and sent using HTTP Basic authentication. Do not use the development identity or expose HTTP Basic over an untrusted network; use TLS and a production identity provider before deployment.
+Sign in through the dashboard's sign-in dialog with the backend username and password. The dashboard validates credentials with `GET /api/v1/info`, keeps them in browser `sessionStorage` for the current tab, and reuses them for API requests. Requests identify themselves as XMLHttpRequests; the backend returns `401` without a `WWW-Authenticate` challenge for these requests, so expired or missing credentials are handled in the dashboard instead of opening the browser's repeated HTTP Basic password popup. Connecting a repository uses the active session and does not ask for the password again. Do not use the development identity or expose HTTP Basic over an untrusted network; use TLS and a production identity provider before deployment.
 
 ## Build and browser tests
 
@@ -42,6 +42,8 @@ The shared [Phase 6–8 prompts](../.github/README.md) describe the React comple
 | 8 — E2E and release validation | [Guide](docs/phases/phase-8-react-e2e-release/README.md) | [Build results](docs/phases/phase-8-react-e2e-release/BUILD-RESULTS.md) |
 
 The Playwright tests use the configured live backend and pre-existing repository data. They do not create or delete repository fixtures. The scan test verifies the action is available but does not enqueue a scan. Start the backend and configure compatible test credentials before running the browser tests. Docker is not required for the frontend build.
+
+The repository and issue browser tests read `CODE_AGENT_SECURITY_USERNAME` (default `local-admin`) and `CODE_AGENT_SECURITY_PASSWORD` from the process environment. The authentication-dialog test uses mocked API responses and does not need live credentials.
 
 ## API integration
 

@@ -5,6 +5,7 @@ A CodeAgent AI patch is ready for your review.
 Title: {{title}}
 Proposal: {{proposalId}}
 Patch SHA-256: {{patchHash}}
+{{reviewCommentSection}}
 
 Open the review link: {{approvalLink}}
 

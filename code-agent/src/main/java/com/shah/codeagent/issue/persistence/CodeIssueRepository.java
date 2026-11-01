@@ -15,4 +15,10 @@ public interface CodeIssueRepository extends MongoRepository<CodeIssue, String> 
     List<CodeIssue> findByRepositoryId(String repositoryId);
 
     Page<CodeIssue> findByRepositoryId(String repositoryId, Pageable pageable);
+
+    Page<CodeIssue> findByRepositoryIdAndStatusNot(String repositoryId, String status, Pageable pageable);
+
+    Page<CodeIssue> findByStatusNotOrStatusIsNull(String status, Pageable pageable);
+
+    Page<CodeIssue> findByStatus(String status, Pageable pageable);
 }

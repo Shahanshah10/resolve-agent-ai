@@ -1,7 +1,18 @@
 package com.shah.codeagent.issue;
 
-import com.shah.codeagent.issue.domain.CodeIssue;
-
 public interface PatchProposalGenerator {
-    String generate(CodeIssue issue, String sourceText);
+
+    String generateUpdatedSource(
+            String filePath,
+            String sourceCode,
+            String issueDescription);
+
+    default GeneratedSource generate(
+            String filePath, String sourceCode, String issueDescription) {
+        return new GeneratedSource(
+                generateUpdatedSource(filePath, sourceCode, issueDescription), "");
+    }
+
+    record GeneratedSource(String updatedSource, String explanation) {
+    }
 }

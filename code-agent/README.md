@@ -86,6 +86,10 @@ curl -u "$CODE_AGENT_SECURITY_USERNAME:$CODE_AGENT_SECURITY_PASSWORD" http://loc
 
 The scan request returns `202 Accepted`. Repeating a request with the same `Idempotency-Key` for the same repository returns the existing job. If the header is omitted, a fresh key is generated.
 
+API requests may send a restricted `X-Correlation-ID`; otherwise the backend generates one. The response includes `X-Correlation-ID` and the backwards-compatible `X-Request-Id`. Operational workflow logs and security audit records use this identifier. `GET /api/v1/activity?page=0&size=50` returns paginated mutation/failure audit history for developer, reviewer, and admin roles without request bodies, credentials, or remote addresses.
+
+Every `/api/` request emits a structured `api_request` log with method, path (without query parameters), status, duration, outcome, and correlation ID. Handled API exceptions emit `api_exception` logs with status, exception type, and correlation ID; exception messages, request bodies, credentials, and tokens are not logged.
+
 ### Signed GitHub webhook
 
 Configure the repository webhook URL as `https://YOUR_HOST/api/v1/webhooks/github`, choose relevant push, pull request, workflow run, code scanning alert and Dependabot alert events, and set the same `GITHUB_WEBHOOK_SECRET` on both sides. GitHub sends `X-Hub-Signature-256`, `X-GitHub-Delivery`, and `X-GitHub-Event`.
@@ -95,6 +99,8 @@ Configure the repository webhook URL as `https://YOUR_HOST/api/v1/webhooks/githu
 ```
 
 Signatures are computed over the exact raw request bytes using HMAC-SHA256 and compared in constant time. Missing configuration, malformed signatures, and mismatches fail closed. Duplicate delivery IDs are idempotent. Payloads larger than 1 MiB are rejected.
+
+Managed pull requests are also reconciled against GitHub's authenticated pull-request API every 60 seconds by default (`PULL_REQUEST_RECONCILIATION_DELAY_MS` adjusts the delay). This recovers merge/close/reopen lifecycle updates if a webhook delivery is missed. Only a GitHub-confirmed merge archives the associated issues from the active issue list and records the merge commit SHA and date in PR history. Closed, unmerged PRs keep their issues locked.
 
 ### Submit a static-analysis/dependency/compile/test report
 
@@ -214,7 +220,7 @@ Run `./mvnw test` or `./mvnw clean verify` with Maven Central reachable. Tests c
 
 ## Phase 4 — Safe patch validation and GitHub delivery
 
-The pipeline accepts only fully approved proposals, recomputes and compares the SHA-256 patch hash, validates changed paths, applies the patch on a generated branch, runs the configured Maven tests in a constrained sandbox, and pushes only that branch before opening a pull request. It never merges or deploys.
+The pipeline accepts only fully approved proposals, recomputes and compares the SHA-256 patch hash, validates changed paths and unified-diff hunk structure, applies the unchanged approved patch on a generated branch, runs the configured Maven tests in a constrained sandbox, and pushes only that branch before opening a pull request. Malformed hunks are rejected before Git applies the patch. It never merges or deploys.
 
 The runner uses a fixed command (`mvn -o -B test`) and an administrator-configured image. The image must contain Maven and all dependencies because the sandbox has no network access. Resource controls include a read-only source mount/root filesystem, dropped capabilities, `no-new-privileges`, limits for memory/CPU/processes, bounded temporary storage, and execution time. Do not accept caller-selected images or shell commands.
 

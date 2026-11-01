@@ -11,16 +11,22 @@ export async function listRepositories(): Promise<Repository[]> {
 }
 
 export async function getRepository(id: string): Promise<Repository> {
-  return mapRepository(await request<BackendRepository>(`${base}/${encodeURIComponent(id)}`));
+  return mapRepository(
+    await request<BackendRepository>(`${base}/${encodeURIComponent(id)}`),
+  );
 }
 
-export async function connectRepository(input: ConnectRepositoryRequest): Promise<Repository> {
+export async function connectRepository(
+  input: ConnectRepositoryRequest,
+): Promise<Repository> {
   const repository = await request<BackendRepository>(base, {
     method: "POST",
     body: JSON.stringify({
       url: input.url,
       active: input.active,
-      ...(input.scanScheduleCron ? { scanScheduleCron: input.scanScheduleCron } : {}),
+      ...(input.scanScheduleCron
+        ? { scanScheduleCron: input.scanScheduleCron }
+        : {}),
     }),
   });
   return mapRepository(repository);
@@ -30,8 +36,13 @@ export function deactivateRepository(id: string): Promise<void> {
   return request(`${base}/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
-export async function startRepositoryScan(id: string): Promise<{ jobId: string }> {
-  const job = await request<BackendScanJob>(`${base}/${encodeURIComponent(id)}/scans`, { method: "POST" });
+export async function startRepositoryScan(
+  id: string,
+): Promise<{ jobId: string }> {
+  const job = await request<BackendScanJob>(
+    `${base}/${encodeURIComponent(id)}/scans`,
+    { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } },
+  );
   return { jobId: job.id };
 }
 

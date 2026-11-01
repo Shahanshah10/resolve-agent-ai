@@ -1,6 +1,7 @@
 package com.shah.codeagent.security;
 
 import com.shah.codeagent.security.audit.SecurityAuditFilter;
+import com.shah.codeagent.security.CorrelationIdFilter;
 import com.shah.codeagent.security.ratelimit.RateLimitFilter;
 import jakarta.servlet.Filter;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,13 +39,20 @@ public class SecurityConfig {
     }
 
     @Bean
+    CorrelationIdFilter correlationIdFilter() {
+        return new CorrelationIdFilter();
+    }
+
+    @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
 
         // Replace with your actual frontend origin
         configuration.setAllowedOrigins(List.of("http://localhost:3000", "http://localhost:5173"));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With",
+                "Idempotency-Key", "X-Correlation-ID"));
+        configuration.setExposedHeaders(List.of("X-Correlation-ID", "X-Request-Id"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
@@ -53,14 +61,24 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityAuditFilter auditFilter, RateLimitFilter rateLimitFilter) {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityAuditFilter auditFilter,
+                                            CorrelationIdFilter correlationIdFilter, RateLimitFilter rateLimitFilter) {
         return http
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(RequestCacheConfigurer::disable)
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/api/v1/webhooks/github").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/activity").hasAnyRole("DEVELOPER", "REVIEWER", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/approvals/**").hasAnyRole("REVIEWER", "ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/approvals/**").hasAnyRole("REVIEWER", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/issues", "/api/v1/issues/merged",
+                                "/api/v1/issues/*/review-history", "/api/v1/issues/pull-requests")
+                        .hasAnyRole("DEVELOPER", "REVIEWER", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/patch-proposals", "/api/v1/patch-proposals/*/diff")
+                        .hasAnyRole("DEVELOPER", "REVIEWER", "ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/issues/reviews").hasAnyRole("REVIEWER", "ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/issues/pull-requests/*/release")
+                        .hasAnyRole("REVIEWER", "ADMIN")
                         .requestMatchers("/api/v1/patch-proposals/*/validate-and-publish").hasAnyRole("DEVELOPER", "ADMIN")
                         .requestMatchers("/api/v1/patch-validation-jobs/**").hasAnyRole("DEVELOPER", "ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/repositories/**").hasRole("ADMIN")
@@ -68,7 +86,7 @@ public class SecurityConfig {
                                 "/api/v1/discovery-reports/**", "/api/v1/patch-proposals/**")
                         .hasAnyRole("DEVELOPER", "ADMIN")
                         .anyRequest().authenticated())
-                .httpBasic(Customizer.withDefaults())
+                .httpBasic(basic -> basic.authenticationEntryPoint(new ApiBasicAuthenticationEntryPoint()))
                 // This service exposes a stateless JSON API, not browser sessions. Replace HTTP Basic
                 // with an organization identity provider before internet-facing deployment.
                 .csrf(AbstractHttpConfigurer::disable)
@@ -78,6 +96,7 @@ public class SecurityConfig {
                         .referrerPolicy(referrer -> referrer.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
                 .addFilterBefore(auditFilter, BasicAuthenticationFilter.class)
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(correlationIdFilter, org.springframework.security.web.context.SecurityContextHolderFilter.class)
                 .build();
     }
 
@@ -85,6 +104,13 @@ public class SecurityConfig {
     FilterRegistrationBean<Filter> disableServletRegistration(SecurityAuditFilter filter) {
         FilterRegistrationBean<Filter> registration = new FilterRegistrationBean<>(filter);
         registration.setEnabled(false); // the audit filter is installed only inside Spring Security
+        return registration;
+    }
+
+    @Bean
+    FilterRegistrationBean<Filter> disableCorrelationIdServletRegistration(CorrelationIdFilter filter) {
+        FilterRegistrationBean<Filter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
         return registration;
     }
 

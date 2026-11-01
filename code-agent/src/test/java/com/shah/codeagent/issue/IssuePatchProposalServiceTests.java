@@ -20,6 +20,7 @@ import com.shah.codeagent.issue.domain.CodeIssue;
 import com.shah.codeagent.issue.persistence.CodeIssueRepository;
 import com.shah.codeagent.issue.service.IssuePatchProposalService;
 import com.shah.codeagent.patch.service.PatchPathValidator;
+import com.shah.codeagent.issue.ai.UnifiedDiffGenerator;
 import com.shah.codeagent.repository.RepositoryCheckout;
 import com.shah.codeagent.repository.RepositoryCheckoutService;
 import com.shah.codeagent.repository.domain.RepositoryRegistration;
@@ -35,6 +36,7 @@ class IssuePatchProposalServiceTests {
         RepositoryRegistrationRepository repositories = mock(RepositoryRegistrationRepository.class);
         RepositoryCheckoutService checkouts = mock(RepositoryCheckoutService.class);
         PatchProposalGenerator generator = mock(PatchProposalGenerator.class);
+        UnifiedDiffGenerator diffGenerator = mock(UnifiedDiffGenerator.class);
         ApprovalWorkflowService approvals = mock(ApprovalWorkflowService.class);
         CodeIssue issue = mock(CodeIssue.class);
         RepositoryRegistration repository = mock(RepositoryRegistration.class);
@@ -46,22 +48,30 @@ class IssuePatchProposalServiceTests {
         when(issue.getId()).thenReturn("issue-1");
         when(issue.getRepositoryId()).thenReturn("repo-1");
         when(issue.getSourceRevision()).thenReturn("abc123");
+        when(issue.getReviewDecision()).thenReturn("INCLUDE");
         when(issue.getFilePath()).thenReturn("src/App.java");
         when(issue.getTitle()).thenReturn("Fix App");
+        when(issue.getReviewComment()).thenReturn("Reviewed for safety.");
         when(issues.findById("issue-1")).thenReturn(Optional.of(issue));
         when(repositories.findById("repo-1")).thenReturn(Optional.of(repository));
         when(repository.isActive()).thenReturn(true);
         when(checkouts.checkout(repository, "abc123")).thenReturn(checkout);
         when(checkout.directory()).thenReturn(temp);
-        when(generator.generate(issue, "class App {}\n")).thenReturn(patch);
-        when(approvals.createProposal("repo-1", "issue-1", "abc123", "Fix App", patch, "reviewer"))
+        when(issue.getDescription()).thenReturn("Fix App issue");
+        when(generator.generate("src/App.java", "class App {}\n", "Fix App issue"))
+                .thenReturn(new PatchProposalGenerator.GeneratedSource("class App { int fixed; }\n", "Added a safe field."));
+        when(diffGenerator.generate("src/App.java", "class App {}\n", "class App { int fixed; }\n"))
+                .thenReturn(patch);
+        when(approvals.createProposal("repo-1", "issue-1", "abc123", "Fix App", patch,
+                "reviewer", "Added a safe field.", "Reviewed for safety."))
                 .thenReturn(proposal);
 
         IssuePatchProposalService service = new IssuePatchProposalService(issues, repositories, checkouts,
-                generator, new PatchPathValidator(), approvals);
+                generator, new PatchPathValidator(), approvals, diffGenerator);
 
         assertSame(proposal, service.propose("issue-1", "reviewer"));
-        verify(approvals).createProposal("repo-1", "issue-1", "abc123", "Fix App", patch, "reviewer");
+        verify(approvals).createProposal("repo-1", "issue-1", "abc123", "Fix App", patch,
+                "reviewer", "Added a safe field.", "Reviewed for safety.");
     }
 
     @Test
@@ -70,11 +80,12 @@ class IssuePatchProposalServiceTests {
         RepositoryRegistrationRepository repositories = mock(RepositoryRegistrationRepository.class);
         RepositoryCheckoutService checkouts = mock(RepositoryCheckoutService.class);
         PatchProposalGenerator generator = mock(PatchProposalGenerator.class);
+        UnifiedDiffGenerator diffGenerator = mock(UnifiedDiffGenerator.class);
         ApprovalWorkflowService approvals = mock(ApprovalWorkflowService.class);
         when(issues.findById("missing")).thenReturn(Optional.empty());
 
         IssuePatchProposalService service = new IssuePatchProposalService(issues, repositories, checkouts,
-                generator, new PatchPathValidator(), approvals);
+                generator, new PatchPathValidator(), approvals, diffGenerator);
 
         assertThrows(IllegalArgumentException.class, () -> service.propose("missing", "reviewer"));
         verifyNoInteractions(repositories, checkouts, generator, approvals);

@@ -10,6 +10,20 @@ class PatchPathValidatorTest {
         String patch = "diff --git a/src/main/App.java b/src/main/App.java\nindex 1111111..2222222 100644\n--- a/src/main/App.java\n+++ b/src/main/App.java\n@@ -1 +1 @@\n-old\n+new\n";
         assertEquals(Set.of("src/main/App.java"), validator.validate(patch));
     }
+    @Test void rejectsHunkWithMissingLinesBeforeGitApply() {
+        String patch = "diff --git a/src/main/App.java b/src/main/App.java\n"
+                + "--- a/src/main/App.java\n"
+                + "+++ b/src/main/App.java\n"
+                + "@@ -1,2 +1,2 @@\n"
+                + "-old\n"
+                + "+new\n";
+
+        PatchPathValidator.UnsafePatchException error = assertThrows(
+                PatchPathValidator.UnsafePatchException.class,
+                () -> validator.validate(patch));
+
+        assertEquals("Patch contains a malformed unified diff hunk.", error.getMessage());
+    }
     @Test void rejectsTraversal() {
         String patch = "diff --git a/../../etc/passwd b/../../etc/passwd\n--- a/../../etc/passwd\n+++ b/../../etc/passwd\n";
         assertThrows(PatchPathValidator.UnsafePatchException.class, () -> validator.validate(patch));

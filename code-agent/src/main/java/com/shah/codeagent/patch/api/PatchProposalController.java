@@ -27,6 +27,15 @@ public class PatchProposalController {
         return proposals.findAll().stream().map(PatchProposalController::response).toList();
     }
 
+    @GetMapping("/{proposalId}/diff")
+    public PatchDiffResponse diff(@PathVariable String proposalId) {
+        PatchProposal proposal = proposals.findById(proposalId)
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Patch proposal not found."));
+        return new PatchDiffResponse(proposal.getId(), proposal.getPatchHash(),
+                proposal.getAiExplanation(), proposal.getPatchContent());
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PatchProposalResponse create(@Valid @RequestBody CreatePatchProposalRequest request, Authentication authentication) {
@@ -42,5 +51,8 @@ public class PatchProposalController {
     public record PatchProposalResponse(String proposalId, String repositoryId, String issueId,
                                         String sourceRevision, String title, String patchHash,
                                         String status, Instant createdAt) {
+    }
+
+    public record PatchDiffResponse(String proposalId, String patchHash, String aiExplanation, String patchContent) {
     }
 }

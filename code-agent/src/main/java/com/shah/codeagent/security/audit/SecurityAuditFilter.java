@@ -25,7 +25,9 @@ public class SecurityAuditFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         long started = System.nanoTime();
-        String requestId = UUID.randomUUID().toString();
+        Object correlationIdAttribute = request.getAttribute(
+                com.shah.codeagent.security.CorrelationIdFilter.REQUEST_ATTRIBUTE);
+        String requestId = correlationIdAttribute instanceof String value ? value : UUID.randomUUID().toString();
         response.setHeader("X-Request-Id", requestId);
         try {
             chain.doFilter(request, response);
@@ -33,11 +35,15 @@ public class SecurityAuditFilter extends OncePerRequestFilter {
             long duration = Math.max(0, (System.nanoTime() - started) / 1_000_000L);
             int status = response.getStatus();
             String method = request.getMethod();
+            String path = request.getRequestURI(); // intentionally omit query string
+            if (path.startsWith("/api/")) {
+                log.info("api_request method={} path={} status={} durationMs={} outcome={} correlationId={}",
+                        method, path, status, duration, status >= 400 ? "failed" : "completed", requestId);
+            }
             if (status >= 400 || !("GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method))) {
                 Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
                 String username = authentication == null || !authentication.isAuthenticated()
                         ? "anonymous" : authentication.getName();
-                String path = request.getRequestURI(); // intentionally omit query string
                 String address = request.getRemoteAddr(); // never trust forwarded headers unless a trusted proxy is configured
                 try {
                     repository.save(new SecurityAuditEvent(Instant.now(), username, method, path, status,
@@ -46,8 +52,8 @@ public class SecurityAuditFilter extends OncePerRequestFilter {
                     // Audit storage failure must be observable, but should not mask the original response.
                     log.error("Could not persist security audit event requestId={} status={}", requestId, status);
                 }
-                log.info("security_audit requestId={} user={} method={} path={} status={} durationMs={}",
-                        requestId, username, method, path, status, duration);
+                log.info("security_audit action=request user={} method={} path={} status={} durationMs={} correlationId={}",
+                        username, method, path, status, duration, requestId);
             }
         }
     }

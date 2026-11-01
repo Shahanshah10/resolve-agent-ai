@@ -19,7 +19,7 @@ public class PmdFindingMapper {
                 + finding.line() + '\n' + finding.column());
         return new RawFinding(ruleId, requireText(finding.ruleName(), "PMD finding", 1000),
                 requireText(finding.description(), "", 8000), path, mapSeverity(finding.priority()),
-                "high", evidence, "PMD", fingerprint);
+                "high", evidence, "PMD", fingerprint, finding.line());
     }
 
     static String mapSeverity(String priority) {

@@ -23,10 +23,22 @@ public class CodeIssue {
     private String evidence;
     private String source;
     private String fingerprint;
+    private Integer lineNumber;
     private Instant firstDiscoveredAt;
     private Instant lastDiscoveredAt;
     private int occurrenceCount;
     private String status;
+    private String reviewDecision = "EXCLUDE";
+    private String reviewComment;
+    private String reviewedBy;
+    private Instant reviewedAt;
+    private String reviewBatchId;
+    private String pullRequestId;
+    private Integer pullRequestNumber;
+    private String pullRequestUrl;
+    private String pullRequestStatus;
+    private String mergeCommitSha;
+    private Instant mergedAt;
     @Version
     private Long version;
 
@@ -36,6 +48,13 @@ public class CodeIssue {
     public CodeIssue(String repositoryId, String sourceRevision, String ruleId, String title, String description,
                      String filePath, IssueSeverity severity, String confidence, String evidence, String source,
                      String fingerprint, Instant now) {
+        this(repositoryId, sourceRevision, ruleId, title, description, filePath, severity, confidence,
+                evidence, source, fingerprint, null, now);
+    }
+
+    public CodeIssue(String repositoryId, String sourceRevision, String ruleId, String title, String description,
+                     String filePath, IssueSeverity severity, String confidence, String evidence, String source,
+                     String fingerprint, Integer lineNumber, Instant now) {
         this.repositoryId = repositoryId;
         this.sourceRevision = sourceRevision;
         this.ruleId = ruleId;
@@ -47,6 +66,7 @@ public class CodeIssue {
         this.evidence = evidence;
         this.source = source;
         this.fingerprint = fingerprint;
+        this.lineNumber = lineNumber;
         this.firstDiscoveredAt = now;
         this.lastDiscoveredAt = now;
         this.occurrenceCount = 1;
@@ -101,6 +121,10 @@ public class CodeIssue {
         return fingerprint;
     }
 
+    public Integer getLineNumber() {
+        return lineNumber;
+    }
+
     public Instant getFirstDiscoveredAt() {
         return firstDiscoveredAt;
     }
@@ -115,6 +139,54 @@ public class CodeIssue {
 
     public String getStatus() {
         return status;
+    }
+
+    public String getReviewDecision() {
+        return reviewDecision;
+    }
+
+    public String getReviewComment() {
+        return reviewComment;
+    }
+
+    public String getReviewedBy() {
+        return reviewedBy;
+    }
+
+    public Instant getReviewedAt() {
+        return reviewedAt;
+    }
+
+    public String getReviewBatchId() {
+        return reviewBatchId;
+    }
+
+    public String getPullRequestId() {
+        return pullRequestId;
+    }
+
+    public Integer getPullRequestNumber() {
+        return pullRequestNumber;
+    }
+
+    public String getPullRequestUrl() {
+        return pullRequestUrl;
+    }
+
+    public String getPullRequestStatus() {
+        return pullRequestStatus;
+    }
+
+    public String getMergeCommitSha() {
+        return mergeCommitSha;
+    }
+
+    public Instant getMergedAt() {
+        return mergedAt;
+    }
+
+    public boolean isLocked() {
+        return pullRequestId != null;
     }
 
     public Long getVersion() {

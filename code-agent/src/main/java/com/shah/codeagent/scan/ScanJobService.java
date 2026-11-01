@@ -4,11 +4,15 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.dao.DuplicateKeyException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import com.shah.codeagent.repository.persistence.RepositoryRegistrationRepository;
 
 @Service
 public class ScanJobService {
+    private static final Logger log = LoggerFactory.getLogger(ScanJobService.class);
     private final ScanJobRepository jobs;
     private final RepositoryRegistrationRepository repositories;
 
@@ -23,11 +27,24 @@ public class ScanJobService {
         String key = idempotencyKey == null || idempotencyKey.isBlank() ? UUID.randomUUID().toString() : idempotencyKey.trim();
         if (key.length() > 200) throw new IllegalArgumentException("Idempotency-Key must be at most 200 characters.");
         var existing = jobs.findByRepositoryIdAndIdempotencyKey(repositoryId, key);
-        if (existing.isPresent()) return existing.get();
+        if (existing.isPresent()) {
+            log.info("workflow_event action=scan_enqueue outcome=idempotent repositoryId={} jobId={} correlationId={}",
+                    repositoryId, existing.get().getId(), MDC.get("correlationId"));
+            return existing.get();
+        }
         try {
-            return jobs.save(new ScanJob(repositoryId, key, trigger, revisionHint, Instant.now()));
+            ScanJob newJob = new ScanJob(repositoryId, key, trigger, revisionHint, Instant.now());
+            String correlationId = MDC.get("correlationId");
+            newJob.setCorrelationId(correlationId == null ? UUID.randomUUID().toString() : correlationId);
+            ScanJob job = jobs.save(newJob);
+            log.info("workflow_event action=scan_enqueue outcome=queued repositoryId={} jobId={} correlationId={}",
+                    repositoryId, job.getId(), MDC.get("correlationId"));
+            return job;
         } catch (DuplicateKeyException race) {
-            return jobs.findByRepositoryIdAndIdempotencyKey(repositoryId, key).orElseThrow(() -> race);
+            ScanJob job = jobs.findByRepositoryIdAndIdempotencyKey(repositoryId, key).orElseThrow(() -> race);
+            log.info("workflow_event action=scan_enqueue outcome=idempotent repositoryId={} jobId={} correlationId={}",
+                    repositoryId, job.getId(), MDC.get("correlationId"));
+            return job;
         }
     }
 

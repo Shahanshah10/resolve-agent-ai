@@ -1,30 +1,51 @@
 import { expect, test } from '@playwright/test';
 
-test('rejects invalid backend credentials and recovers after valid login', async ({ page }) => {
-  await page.addInitScript(() => sessionStorage.clear());
+test('signs in in-app and reuses credentials for the current tab session', async ({ page }) => {
+  let infoRequests = 0;
+  let requestsWithCredentials = 0;
+  await page.route('**/api/v1/**', async (route) => {
+    const request = route.request();
+    expect(request.headers()['x-requested-with']).toBe('XMLHttpRequest');
+    if (request.headers().authorization) requestsWithCredentials += 1;
+    const path = new URL(request.url()).pathname;
+
+    if (path === '/api/v1/info') {
+      infoRequests += 1;
+      expect(request.headers().authorization).toMatch(/^Basic /);
+      if (infoRequests === 1) {
+        await route.fulfill({ status: 401, contentType: 'text/plain', body: 'Unauthorized' });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ application: 'CodeAgent AI', status: 'READY', timestamp: '', message: '' }),
+      });
+      return;
+    }
+
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+  });
+
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { name: /^Overview\./ })).toBeVisible();
-
-  await page.getByRole('button', { name: /^Repositories/ }).click();
-  await page.getByRole('button', { name: 'Connect', exact: true }).click();
-  await page.getByLabel('Repository URL').fill('https://github.com/shahanshah10/sport-managment-system');
-  await page.getByLabel('Backend username').fill('local-admin');
+  const dialog = page.getByRole('dialog', { name: 'Sign in to ResolveAgent AI' });
+  await expect(dialog).toBeVisible();
+  await page.getByLabel('Backend username').fill('test-user');
   await page.getByLabel('Backend password').fill('invalid-password');
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Connect repository', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Sign in' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Unauthorized');
 
-  await expect(dialog.getByText(/401|Unauthorized|invalid/i).first()).toBeVisible();
-  await page.getByLabel('Backend password').fill('YourStrongPassword123!');
-  await dialog.getByRole('button', { name: 'Connect repository', exact: true }).click();
-
-  await expect(dialog.getByText(/already registered/i)).toBeVisible();
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.getByLabel('Backend password').fill('test-password');
+  await dialog.getByRole('button', { name: 'Sign in' }).click();
   await expect(dialog).not.toBeVisible();
-  await page.getByRole('button', { name: 'Refresh' }).click();
-  await expect(page.getByText('sport-managment-system').first()).toBeVisible();
 
   const stored = await page.evaluate(() => sessionStorage.getItem('codeagent.basicCredentials'));
   expect(stored).not.toBeNull();
-  expect(stored).toContain('local-admin');
+  expect(stored).toContain('test-user');
+
+  const requestsBeforeReload = requestsWithCredentials;
+  await page.reload();
+  await expect(page.getByRole('dialog', { name: 'Sign in to ResolveAgent AI' })).not.toBeVisible();
+  await expect.poll(() => requestsWithCredentials).toBeGreaterThan(requestsBeforeReload);
 });

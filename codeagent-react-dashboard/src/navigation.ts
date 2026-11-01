@@ -16,14 +16,16 @@ export type Page =
   | "Patch review"
   | "Approvals"
   | "Audit log"
+  | "PR history"
   | "Settings";
 
 export const navigation: Array<{ name: Page; icon: LucideIcon; count?: string }> = [
   { name: "Overview", icon: LayoutDashboard },
   { name: "Repositories", icon: Boxes },
-  { name: "Issues", icon: Bug, count: "26" },
-  { name: "Patch review", icon: GitPullRequest, count: "3" },
-  { name: "Approvals", icon: CheckCircle2, count: "3" },
+  { name: "Issues", icon: Bug },
+  { name: "Patch review", icon: GitPullRequest },
+  { name: "Approvals", icon: CheckCircle2 },
   { name: "Audit log", icon: Activity },
+  { name: "PR history", icon: GitPullRequest },
   { name: "Settings", icon: Settings2 },
 ];

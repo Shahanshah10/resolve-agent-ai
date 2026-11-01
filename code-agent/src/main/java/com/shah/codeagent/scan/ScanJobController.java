@@ -9,9 +9,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/scans")
 public class ScanJobController {
     private final ScanJobRepository jobs;
-    public ScanJobController(ScanJobRepository jobs) { this.jobs = jobs; }
-    @GetMapping("/{jobId}") public ScanJob get(@PathVariable String jobId) {
-        return jobs.findById(jobId).orElseThrow(() -> new ScanNotFoundException());
+
+    public ScanJobController(ScanJobRepository jobs) {
+        this.jobs = jobs;
     }
-    public static class ScanNotFoundException extends RuntimeException {}
+
+    @GetMapping("/{jobId}")
+    public ScanJob get(@PathVariable String jobId) {
+        return jobs.findById(jobId).orElseThrow(ScanNotFoundException::new);
+    }
+
+    public static class ScanNotFoundException extends RuntimeException {
+    }
 }

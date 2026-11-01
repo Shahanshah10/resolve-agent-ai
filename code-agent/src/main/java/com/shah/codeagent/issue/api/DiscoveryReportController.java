@@ -32,7 +32,7 @@ public class DiscoveryReportController {
         var repository = repositories.findById(repositoryId).orElseThrow(() -> new RepositoryRegistrationService.RepositoryNotFoundException("Repository not found."));
         if (!repository.isActive()) throw new IllegalStateException("Repository is inactive.");
         List<RawFinding> findings = request.findings().stream().map(f -> new RawFinding(f.ruleId(), f.title(), f.description(), f.filePath(),
-                f.severity(), f.confidence(), f.evidence(), request.source(), f.fingerprint())).toList();
+                f.severity(), f.confidence(), f.evidence(), request.source(), f.fingerprint(), f.lineNumber())).toList();
         int count = discovery.persistFindings(repositoryId, request.revision(), findings);
         return new ReportAccepted(repositoryId, request.revision(), request.source(), findings.size(), count);
     }

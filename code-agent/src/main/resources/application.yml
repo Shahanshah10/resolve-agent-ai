@@ -51,6 +51,8 @@ code-agent:
     worker-delay-ms: ${SCAN_WORKER_DELAY_MS:1500}
     max-attempts: ${SCAN_MAX_ATTEMPTS:3}
     scheduler-cron: ${SCAN_SCHEDULER_CRON:0 * * * * *}
+  pull-requests:
+    reconciliation-delay-ms: ${PULL_REQUEST_RECONCILIATION_DELAY_MS:60000}
   security:
     username: ${CODE_AGENT_SECURITY_USERNAME:local-admin}
     password: ${CODE_AGENT_SECURITY_PASSWORD:YourStrongPassword123!}
@@ -74,6 +76,15 @@ code-agent:
     requests-per-minute: 60
     webhook-requests-per-minute: 120
     max-tracked-clients: 10000
+
+  ai:
+    provider: ollama
+    base-url: http://localhost:11434
+    model: qwen2.5-coder:7b
+    timeout: 120s
+  patch:
+    sandbox:
+      mode: local
 
 logging:
   level:

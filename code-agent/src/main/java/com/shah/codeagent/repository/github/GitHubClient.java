@@ -14,6 +14,12 @@ public interface GitHubClient {
     }
 
     record RawFinding(String ruleId, String title, String description, String filePath, String severity,
-                      String confidence, String evidence, String source, String externalFingerprint) {
+                      String confidence, String evidence, String source, String externalFingerprint,
+                      Integer lineNumber) {
+        public RawFinding(String ruleId, String title, String description, String filePath, String severity,
+                          String confidence, String evidence, String source, String externalFingerprint) {
+            this(ruleId, title, description, filePath, severity, confidence, evidence, source,
+                    externalFingerprint, null);
+        }
     }
 }

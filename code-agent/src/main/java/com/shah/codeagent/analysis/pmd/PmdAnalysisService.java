@@ -36,7 +36,7 @@ public class PmdAnalysisService {
             "category/java/bestpractices.xml",
             "category/java/errorprone.xml",
             "category/java/performance.xml",
-            "category/java/design.xml"
+            "pmd/java-design.xml"
     );
 
     public PmdAnalysisResult analyze(Path repositoryRoot)

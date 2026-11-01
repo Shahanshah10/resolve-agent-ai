@@ -74,7 +74,8 @@ public class GitHubRestClient implements GitHubClient {
                 String fingerprint = alert.path("most_recent_instance").path("fingerprint").asString("");
                 output.add(new RawFinding(rule.path("id").asString(source + "-" + alert.path("number").asString()), title,
                         alert.path("most_recent_instance").path("message").asString(""), path, severity, "medium",
-                        "GitHub " + source + " alert #" + alert.path("number").asString(), source, fingerprint));
+                        "GitHub " + source + " alert #" + alert.path("number").asString(), source, fingerprint,
+                        location.path("start_line").isNumber() ? location.path("start_line").asInt() : null));
             }
         } catch (RestClientResponseException ex) {
             // 404/403 commonly mean the repository has not enabled this feature or the token lacks that permission.

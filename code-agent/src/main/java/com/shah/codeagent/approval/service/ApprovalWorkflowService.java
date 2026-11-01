@@ -10,6 +10,9 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -17,11 +20,15 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.HexFormat;
 import java.util.Map;
 
 @Service
 public class ApprovalWorkflowService {
+    private static final Logger log = LoggerFactory.getLogger(ApprovalWorkflowService.class);
     private final PatchProposalRepository proposals;
     private final ApprovalRequestRepository approvals;
     private final ApprovalAuditRepository audits;
@@ -47,20 +54,84 @@ public class ApprovalWorkflowService {
 
     public PatchProposal createProposal(String repositoryId, String issueId, String sourceRevision,
                                         String title, String patchContent, String createdBy) {
+        return createProposal(repositoryId, issueId, sourceRevision, title, patchContent, createdBy, null);
+    }
+
+    public PatchProposal createProposal(String repositoryId, String issueId, String sourceRevision,
+                                        String title, String patchContent, String createdBy, String aiExplanation) {
+        return createProposal(repositoryId, issueId, sourceRevision, title, patchContent, createdBy, aiExplanation, null);
+    }
+
+    public PatchProposal createProposal(String repositoryId, String issueId, String sourceRevision,
+                                        String title, String patchContent, String createdBy, String aiExplanation,
+                                        String reviewerComment) {
+        return createProposal(repositoryId, issueId, sourceRevision, title, patchContent, createdBy,
+                aiExplanation, reviewerComment, null);
+    }
+
+    public PatchProposal createProposal(String repositoryId, String issueId, String sourceRevision,
+                                        String title, String patchContent, String createdBy, String aiExplanation,
+                                        String reviewerComment, ProposalNotificationBatch notificationBatch) {
         Map<String, String> reviewers = properties.reviewerDirectory();
         if (reviewers.isEmpty()) throw new IllegalStateException("No authorized reviewers are configured.");
         String patchHash = sha256(patchContent);
-        PatchProposal proposal = proposals.save(new PatchProposal(repositoryId, issueId, sourceRevision, title,
-                patchContent, patchHash, createdBy, Instant.now()));
+        PatchProposal draft = new PatchProposal(repositoryId, issueId, sourceRevision, title,
+                patchContent, patchHash, createdBy, Instant.now());
+        draft.setAiExplanation(aiExplanation);
+        PatchProposal proposal = proposals.save(draft);
         for (Map.Entry<String, String> reviewer : reviewers.entrySet()) {
             String rawToken = newToken();
             Instant now = Instant.now();
             ApprovalRequest request = approvals.save(new ApprovalRequest(proposal.getId(), reviewer.getKey(), reviewer.getValue(),
                     sha256(rawToken), proposal.getPatchHash(), now.plus(properties.tokenTtl()), now));
-            emailService.sendApprovalRequest(reviewer.getValue(), reviewer.getKey(), proposal.getId(), proposal.getTitle(),
-                    proposal.getPatchHash(), rawToken, request.getId());
+            if (notificationBatch == null) {
+                emailService.sendApprovalRequest(reviewer.getValue(), reviewer.getKey(), proposal.getId(), proposal.getTitle(),
+                        proposal.getPatchHash(), rawToken, request.getId(), reviewerComment);
+            } else {
+                notificationBatch.add(reviewer.getKey(), reviewer.getValue(),
+                        new ApprovalEmailService.ApprovalEmailItem(proposal.getId(), proposal.getTitle(),
+                                proposal.getPatchHash(), request.getId(), rawToken, reviewerComment));
+            }
         }
+        log.info("workflow_event action=patch_generation outcome=proposal_created proposalId={} repositoryId={} issueId={} correlationId={}",
+                proposal.getId(), repositoryId, issueId, MDC.get("correlationId"));
         return proposal;
+    }
+
+    public ProposalNotificationBatch newProposalNotificationBatch() {
+        return new ProposalNotificationBatch();
+    }
+
+    public void sendProposalNotifications(ProposalNotificationBatch notificationBatch) {
+        for (Map.Entry<String, ReviewerNotifications> entry : notificationBatch.notifications().entrySet()) {
+            ReviewerNotifications notifications = entry.getValue();
+            emailService.sendApprovalBatchRequest(notifications.email(), entry.getKey(), notifications.items());
+        }
+        notificationBatch.markSent();
+    }
+
+    public static final class ProposalNotificationBatch {
+        private final Map<String, ReviewerNotifications> notifications = new LinkedHashMap<>();
+        private boolean sent;
+
+        private void add(String username, String email, ApprovalEmailService.ApprovalEmailItem item) {
+            if (sent) throw new IllegalStateException("Proposal notification batch has already been sent.");
+            ReviewerNotifications reviewer = notifications.computeIfAbsent(username,
+                    ignored -> new ReviewerNotifications(email, new ArrayList<>()));
+            reviewer.items().add(item);
+        }
+
+        private Map<String, ReviewerNotifications> notifications() {
+            if (sent) throw new IllegalStateException("Proposal notification batch has already been sent.");
+            return notifications;
+        }
+
+        private void markSent() {
+            sent = true;
+        }
+    }
+
+    private record ReviewerNotifications(String email, List<ApprovalEmailService.ApprovalEmailItem> items) {
     }
 
     public ApprovalRequest decide(String approvalId, String rawToken, String authenticatedUsername,
@@ -84,6 +155,8 @@ public class ApprovalWorkflowService {
                         .orElseThrow(ProposalNotFoundException::new);
                 ensureAudit(current, alreadyDecidedProposal, configuredEmail, comment);
                 refreshProposalStatus(alreadyDecidedProposal);
+                log.info("workflow_event action=approval outcome=idempotent proposalId={} decision={} correlationId={}",
+                        current.getProposalId(), decision, MDC.get("correlationId"));
                 return current;
             }
             throw new ApprovalConflictException("This approval has already been decided differently.");
@@ -116,6 +189,8 @@ public class ApprovalWorkflowService {
         }
         ensureAudit(decided, proposal, configuredEmail, comment);
         refreshProposalStatus(proposal);
+        log.info("workflow_event action=approval outcome=decided proposalId={} decision={} correlationId={}",
+                proposal.getId(), decision, MDC.get("correlationId"));
         return decided;
     }
 

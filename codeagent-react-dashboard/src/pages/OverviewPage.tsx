@@ -1,13 +1,12 @@
-import { Activity, ArrowRight, ArrowUpRight, Bug, Boxes, CheckCircle2, GitPullRequest, Zap } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Bug, Boxes, CheckCircle2, GitPullRequest, Zap } from "lucide-react";
 import type { CodeIssue, DashboardSummary, Repository } from "../types";
 import type { Page } from "../navigation";
-import { ActivityRows } from "../components/ActivityRows";
 import { IssueRows } from "../components/IssueRows";
 import { RepositoryTable } from "../components/RepositoryTable";
 import { Section } from "../components/ui";
 
 export function OverviewPage({
-  summary, repositories, issues, filteredRepositories, filteredIssues, busy, scan, navigate,
+  summary, repositories, issues, filteredRepositories, filteredIssues, busy, scan, openRepository, navigate,
 }: {
   summary: DashboardSummary;
   repositories: Repository[];
@@ -16,13 +15,15 @@ export function OverviewPage({
   filteredIssues: CodeIssue[];
   busy: string;
   scan: (id: string) => void;
+  openRepository: (id: string) => void;
   navigate: (page: Page) => void;
 }) {
   const cards = [
-    [Boxes, "Connected repositories", summary.repositories, "+1 this month", "Across your workspace", "blue"],
-    [Bug, "Open issues", summary.openIssues, "−12% this week", "Prioritized by severity", "purple"],
+    [Boxes, "Connected repositories", summary.repositories, "Live", "Across your workspace", "blue"],
+    [Bug, "Open issues", summary.openIssues, "Active findings", "Prioritized by severity", "purple"],
     [GitPullRequest, "Awaiting approval", summary.patchesAwaitingApproval, "Needs review", "Human decision required", "amber"],
-    [CheckCircle2, "Validation pass rate", `${summary.validationSuccessRate}%`, "+4.2%", "Last 30 days", "green"],
+    [CheckCircle2, "Validation success rate", summary.validationSuccessRate === "—" ? "—" : `${summary.validationSuccessRate}%`,
+      "Per-job results", "See validation details in pull request history", "green"],
   ] as const;
 
   return <>
@@ -39,20 +40,17 @@ export function OverviewPage({
     <div className="panel">
       <div className="panelhead"><div><b>Connected repositories</b><p>Recent scans and unresolved findings</p></div>
         <button className="iconbtn" onClick={() => navigate("Repositories")}><ArrowUpRight size={16} /></button></div>
-      <RepositoryTable repositories={filteredRepositories.slice(0, 4)} scan={scan} busy={busy} />
+      <RepositoryTable repositories={filteredRepositories.slice(0, 4)} scan={scan} open={openRepository} busy={busy} />
     </div>
     <div className="lower">
       <div className="panel"><div className="panelhead"><div><b>Priority issues</b><p>Findings that may need attention</p></div>
         <button className="linkbtn" onClick={() => navigate("Issues")}>All issues <ArrowRight size={14} /></button></div>
         <IssueRows issues={filteredIssues.slice(0, 4)} open={() => navigate("Issues")} busy="" /></div>
-      <div className="panel"><div className="panelhead"><div><b>Recent activity</b><p>Latest agent and reviewer events</p></div><Activity size={17} /></div>
-        <ActivityRows summary={summary} />
-        <button className="activityfooter" onClick={() => navigate("Audit log")}>View audit log <ArrowRight size={14} /></button></div>
     </div>
-    <div className="next">
-      <span><Zap size={20} /></span><div><b>One patch is ready for your review</b>
-        <p>Review the proposed diff, confirm its hash, then approve or reject it.</p></div>
+    {summary.patchesAwaitingApproval > 0 && <div className="next">
+      <span><Zap size={20} /></span><div><b>{summary.patchesAwaitingApproval} patch proposal(s) awaiting review</b>
+        <p>{summary.patchesAwaitingApproval} patch proposal(s) need a human decision.</p></div>
       <button className="btn primary" onClick={() => navigate("Patch review")}>Review patch <ArrowRight size={14} /></button>
-    </div>
+    </div>}
   </>;
 }

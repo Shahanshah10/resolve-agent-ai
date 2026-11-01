@@ -1,4 +1,5 @@
-package com.shah.codeagent.ai.service;
+
+package com.shah.codeagent.issue.ai;
 
 import java.util.List;
 import java.util.Map;
@@ -13,7 +14,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
-public class QwenPatchProposalGenerator implements PatchProposalGenerator  {
+public class QwenPatchProposalGenerator implements PatchProposalGenerator {
 
     private static final int MAX_SOURCE_LENGTH = 200_000;
 
@@ -22,11 +23,17 @@ public class QwenPatchProposalGenerator implements PatchProposalGenerator  {
     private final String model;
     private final double temperature;
 
-    public QwenPatchProposalGenerator(RestClient.Builder restClientBuilder, JsonMapper jsonMapper,
-            @Value("${code-agent.patch-ai.base-url:http://localhost:11434/v1}") String baseUrl,
-            @Value("${code-agent.patch-ai.model:qwen2.5-coder:3b}") String model,
-            @Value("${code-agent.patch-ai.api-key:}") String apiKey,
-            @Value("${code-agent.patch-ai.temperature:0.0}") double temperature) {
+    public QwenPatchProposalGenerator(
+            RestClient.Builder restClientBuilder,
+            JsonMapper jsonMapper,
+            @Value("${code-agent.patch-ai.base-url:http://localhost:11434/v1}")
+            String baseUrl,
+            @Value("${code-agent.patch-ai.model:qwen2.5-coder:3b}")
+            String model,
+            @Value("${code-agent.patch-ai.api-key:}")
+            String apiKey,
+            @Value("${code-agent.patch-ai.temperature:0.0}")
+            double temperature) {
 
         this.restClient = restClientBuilder
                 .baseUrl(baseUrl)
@@ -45,7 +52,18 @@ public class QwenPatchProposalGenerator implements PatchProposalGenerator  {
     }
 
     @Override
-    public String generatePatch(String filePath, String sourceCode, String issueDescription) {
+    public String generateUpdatedSource(
+            String filePath,
+            String sourceCode,
+            String issueDescription) {
+        return generate(filePath, sourceCode, issueDescription).updatedSource();
+    }
+
+    @Override
+    public GeneratedSource generate(
+            String filePath,
+            String sourceCode,
+            String issueDescription) {
 
         validateInput(filePath, sourceCode, issueDescription);
 
@@ -59,17 +77,27 @@ public class QwenPatchProposalGenerator implements PatchProposalGenerator  {
                                 "role", "system",
                                 "content", """
                                         You are an expert Java software engineer.
-                                        Generate a minimal, safe unified diff patch.
-
+                                        
+                                        Your task is to fix the given Java source file.
+                                        
+                                        IMPORTANT:
+                                        Return the COMPLETE updated source file.
+                                        Do not return a unified diff.
+                                        
                                         Rules:
                                         1. Fix only the described issue.
-                                        2. Preserve existing architecture and coding style.
-                                        3. Do not invent classes, methods, or dependencies.
-                                        4. Do not modify unrelated functionality.
-                                        5. Return a valid unified diff.
-                                        6. Do not include markdown code fences.
-                                        7. Return JSON with a single property named "patch".
-                                        8. If a safe fix cannot be determined, return an empty patch.
+                                        2. Preserve existing architecture.
+                                        3. Preserve package and class names.
+                                        4. Do not invent dependencies.
+                                        5. Do not modify unrelated functionality.
+                                        6. Preserve existing formatting.
+                                        7. Do not omit unchanged methods or fields.
+                                        8. Do not use placeholders.
+                                        9. Do not include markdown fences.
+                                        10. Return valid JSON with "updatedSource" and a concise
+                                            "explanation" of the fix and its expected effect.
+                                        11. If a safe fix cannot be determined,
+                                            return an empty updatedSource.
                                         """
                         ),
                         Map.of(
@@ -77,15 +105,18 @@ public class QwenPatchProposalGenerator implements PatchProposalGenerator  {
                                 "content", """
                                         File path:
                                         %s
-
+                                        
                                         Issue:
                                         %s
-
-                                        Source code:
+                                        
+                                        Original source:
                                         %s
-
-                                        Generate the minimal unified diff patch.
-                                        """.formatted(filePath, issueDescription, sourceCode)
+                                        
+                                        Return the complete corrected Java source.
+                                        """.formatted(
+                                        filePath,
+                                        issueDescription,
+                                        sourceCode)
                         )
                 )
         );
@@ -98,16 +129,17 @@ public class QwenPatchProposalGenerator implements PatchProposalGenerator  {
                 .body(String.class);
 
         if (response == null || response.isBlank()) {
-            throw new IllegalStateException("Ollama returned an empty response.");
+            throw new IllegalStateException(
+                    "Ollama returned an empty response.");
         }
 
         try {
             JsonNode root = jsonMapper.readTree(response);
-
             JsonNode choices = root.path("choices");
+
             if (!choices.isArray() || choices.isEmpty()) {
                 throw new IllegalStateException(
-                        "Ollama response does not contain any choices.");
+                        "Ollama response does not contain choices.");
             }
 
             String content = choices.get(0)
@@ -117,24 +149,37 @@ public class QwenPatchProposalGenerator implements PatchProposalGenerator  {
 
             if (content.isBlank()) {
                 throw new IllegalStateException(
-                        "Ollama returned empty patch content.");
+                        "Ollama returned empty content.");
             }
 
-            JsonNode patchResponse = jsonMapper.readTree(content);
-            String patch = patchResponse.path("patch").asString("");
+            JsonNode result = jsonMapper.readTree(content);
 
-            if (patch.isBlank()) {
+            String updatedSource = result
+                    .path("updatedSource")
+                    .asString("");
+
+            if (updatedSource.isBlank()) {
                 throw new IllegalStateException(
-                        "Qwen could not generate a safe patch.");
+                        "Qwen could not generate a safe source update.");
             }
 
-            return validatePatch(patch);
+            if (updatedSource.contains("```")) {
+                throw new IllegalStateException(
+                        "Qwen returned Markdown instead of Java source.");
+            }
+
+            String explanation = result.path("explanation").asString("").trim();
+            if (explanation.isBlank() || explanation.length() > 2000) {
+                throw new IllegalStateException("Qwen did not return a bounded fix explanation.");
+            }
+            return new GeneratedSource(updatedSource, explanation);
 
         } catch (IllegalStateException exception) {
             throw exception;
         } catch (Exception exception) {
             throw new IllegalStateException(
-                    "Failed to parse Qwen patch response.", exception);
+                    "Failed to parse Qwen response.",
+                    exception);
         }
     }
 
@@ -144,38 +189,23 @@ public class QwenPatchProposalGenerator implements PatchProposalGenerator  {
             String issueDescription) {
 
         if (filePath == null || filePath.isBlank()) {
-            throw new IllegalArgumentException("File path is required.");
+            throw new IllegalArgumentException(
+                    "File path is required.");
         }
 
         if (sourceCode == null || sourceCode.isBlank()) {
-            throw new IllegalArgumentException("Source code is required.");
+            throw new IllegalArgumentException(
+                    "Source code is required.");
         }
 
         if (sourceCode.length() > MAX_SOURCE_LENGTH) {
             throw new IllegalArgumentException(
-                    "Source code exceeds the maximum allowed length.");
+                    "Source code exceeds maximum allowed length.");
         }
 
         if (issueDescription == null || issueDescription.isBlank()) {
-            throw new IllegalArgumentException("Issue description is required.");
+            throw new IllegalArgumentException(
+                    "Issue description is required.");
         }
-    }
-
-    private String validatePatch(String patch) {
-
-        String normalizedPatch = patch.strip();
-
-        if (normalizedPatch.contains("```")) {
-            throw new IllegalStateException(
-                    "Generated patch contains unexpected markdown fences.");
-        }
-
-        if (!normalizedPatch.contains("--- ")
-                || !normalizedPatch.contains("\n+++ ")) {
-            throw new IllegalStateException(
-                    "Generated response is not a valid unified diff.");
-        }
-
-        return normalizedPatch;
     }
 }

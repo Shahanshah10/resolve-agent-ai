@@ -1,16 +1,8 @@
 import { expect, test } from '@playwright/test';
-
-async function authenticate(page: import('@playwright/test').Page) {
-  await page.addInitScript(() => {
-    sessionStorage.setItem('codeagent.basicCredentials', JSON.stringify({
-      username: 'local-admin',
-      password: 'YourStrongPassword123!',
-    }));
-  });
-}
+import { seedBackendCredentials } from './auth';
 
 test('lists, searches, refreshes, and scans a persisted repository', async ({ page }) => {
-  await authenticate(page);
+  await seedBackendCredentials(page);
   await page.goto('/');
 
   await page.getByRole('button', { name: /^Repositories/ }).click();

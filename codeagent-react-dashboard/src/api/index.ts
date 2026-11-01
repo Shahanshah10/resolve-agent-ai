@@ -1,4 +1,5 @@
 export * from "./approvals";
+export * from "./activity";
 export * from "./dashboard";
 export * from "./discovery";
 export * from "./issues";

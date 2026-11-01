@@ -54,27 +54,27 @@ class ControllerUnitTests {
     void issueControllerUsesSafePaginationAndRepositoryFilter() {
         CodeIssueRepository repository = mock(CodeIssueRepository.class);
         Page<CodeIssue> empty = new PageImpl<>(List.of());
-        when(repository.findAll(any(Pageable.class))).thenReturn(empty);
-        when(repository.findByRepositoryId(eq("repo"), any())).thenReturn(empty);
+        when(repository.findByStatusNotOrStatusIsNull(eq("MERGED"), any(Pageable.class))).thenReturn(empty);
+        when(repository.findByRepositoryIdAndStatusNot(eq("repo"), eq("MERGED"), any(Pageable.class))).thenReturn(empty);
         IssueController controller = new IssueController(repository, mock(com.shah.codeagent.issue.service.IssuePatchProposalService.class));
 
         Pageable tooLargePage = mock(Pageable.class);
         when(tooLargePage.getPageNumber()).thenReturn(-1);
         when(tooLargePage.getPageSize()).thenReturn(200);
         assertSame(empty, controller.list(null, tooLargePage));
-        verify(repository).findAll(argThat((Pageable page) -> page.getPageNumber() == 0 && page.getPageSize() == 100
+        verify(repository).findByStatusNotOrStatusIsNull(eq("MERGED"), argThat((Pageable page) -> page.getPageNumber() == 0 && page.getPageSize() == 100
                 && page.getSort().getOrderFor("lastDiscoveredAt").isDescending()));
         Pageable zeroSizePage = mock(Pageable.class);
         when(zeroSizePage.getPageNumber()).thenReturn(2);
         when(zeroSizePage.getPageSize()).thenReturn(0);
         assertSame(empty, controller.list("repo", zeroSizePage));
-        verify(repository).findByRepositoryId(eq("repo"), argThat((Pageable page) ->
+        verify(repository).findByRepositoryIdAndStatusNot(eq("repo"), eq("MERGED"), argThat((Pageable page) ->
                 page.getPageNumber() == 2 && page.getPageSize() == 1));
         Pageable ordinaryPage = mock(Pageable.class);
         when(ordinaryPage.getPageNumber()).thenReturn(0);
         when(ordinaryPage.getPageSize()).thenReturn(20);
         controller.list(" ", ordinaryPage);
-        verify(repository, times(2)).findAll(any(Pageable.class));
+        verify(repository, times(2)).findByStatusNotOrStatusIsNull(eq("MERGED"), any(Pageable.class));
     }
 
     @Test
@@ -158,7 +158,15 @@ class ControllerUnitTests {
     @Test
     void patchValidationAndJobControllersMapPipelineJobsAndActor() {
         PatchPipelineService service = mock(PatchPipelineService.class);
-        PatchValidationController validation = new PatchValidationController(service);
+        com.shah.codeagent.approval.persistence.PatchProposalRepository proposals =
+                mock(com.shah.codeagent.approval.persistence.PatchProposalRepository.class);
+        com.shah.codeagent.patch.persistence.PatchValidationJobRepository validationJobs =
+                mock(com.shah.codeagent.patch.persistence.PatchValidationJobRepository.class);
+        PatchProposal proposal = mock(PatchProposal.class);
+        when(proposal.getIssueId()).thenReturn(null);
+        when(proposals.findById("proposal")).thenReturn(Optional.of(proposal));
+        PatchValidationController validation = new PatchValidationController(service,
+                mock(com.shah.codeagent.patch.service.RepositoryPullRequestService.class), proposals, validationJobs);
         PatchValidationJobController jobs = new PatchValidationJobController(service);
         PatchValidationJob job = new PatchValidationJob("proposal", "hash", "actor", Instant.now());
         when(service.validateAndPublish("proposal", "actor")).thenReturn(job);

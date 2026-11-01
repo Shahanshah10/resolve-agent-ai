@@ -11,7 +11,9 @@ export interface Repository {
   id: string;
   name: string;
   fullName: string;
+  canonicalUrl: string;
   defaultBranch: string;
+  scanScheduleCron: string | null;
   status: RepoStatus;
   lastScanAt: string;
   openIssues: number;
@@ -46,11 +48,21 @@ export interface CodeIssue {
   repositoryId: string;
   repositoryName: string;
   title: string;
+  description: string;
   filePath: string;
+  lineNumber: number | null;
   severity: Severity;
   status: IssueStatus;
   category: string;
   detectedAt: string;
+  reviewDecision: "INCLUDE" | "EXCLUDE" | "DEFER" | null;
+  reviewComment: string | null;
+  locked: boolean;
+  pullRequestNumber: number | null;
+  pullRequestUrl: string | null;
+  pullRequestStatus: string | null;
+  mergeCommitSha: string | null;
+  mergedAt: string | null;
 }
 export interface DiffFile {
   path: string;
@@ -81,12 +93,15 @@ export interface DashboardSummary {
   repositories: number;
   openIssues: number;
   patchesAwaitingApproval: number;
-  validationSuccessRate: number;
+  validationSuccessRate: number | "—";
   recentActivity: {
     id: string;
     title: string;
     detail: string;
     time: string;
     kind: "scan" | "patch" | "approval" | "security";
+    actor: string;
+    status: number;
+    correlationId: string;
   }[];
 }

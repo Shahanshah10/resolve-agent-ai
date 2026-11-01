@@ -38,7 +38,7 @@ public class IssueDiscoveryService {
                 createdOrUpdated++;
                 continue;
             }
-            CodeIssue issue = new CodeIssue(repositoryId, revision, rule, safeText(raw.title(), "Untitled finding", 1000), safeText(raw.description(), "", 8000), path, IssueSeverity.from(raw.severity()), safeText(raw.confidence(), "unknown", 40), safeText(raw.evidence(), "", 4000), safeText(raw.source(), "unknown", 100), fingerprint, Instant.now());
+            CodeIssue issue = new CodeIssue(repositoryId, revision, rule, safeText(raw.title(), "Untitled finding", 1000), safeText(raw.description(), "", 8000), path, IssueSeverity.from(raw.severity()), safeText(raw.confidence(), "unknown", 40), safeText(raw.evidence(), "", 4000), safeText(raw.source(), "unknown", 100), fingerprint, raw.lineNumber(), Instant.now());
             try {
                 issues.save(issue);
                 createdOrUpdated++;

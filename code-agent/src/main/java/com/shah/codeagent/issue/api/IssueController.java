@@ -42,6 +42,8 @@ public class IssueController {
         int size = Math.clamp(pageable.getPageSize(), 1, 100);
         Pageable safePage = PageRequest.of(Math.max(0, pageable.getPageNumber()), size,
                 Sort.by(Sort.Direction.DESC, "lastDiscoveredAt"));
-        return repositoryId == null || repositoryId.isBlank() ? issues.findAll(safePage) : issues.findByRepositoryId(repositoryId, safePage);
+        return repositoryId == null || repositoryId.isBlank()
+                ? issues.findByStatusNotOrStatusIsNull("MERGED", safePage)
+                : issues.findByRepositoryIdAndStatusNot(repositoryId, "MERGED", safePage);
     }
 }

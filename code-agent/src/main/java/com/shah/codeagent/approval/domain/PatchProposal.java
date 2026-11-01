@@ -16,6 +16,7 @@ public class PatchProposal {
     private String issueId;
     private String sourceRevision;
     private String title;
+    private String aiExplanation;
     private String patchContent;
     @Indexed(name = "patch_proposals_hash_idx")
     private String patchHash;
@@ -45,6 +46,13 @@ public class PatchProposal {
         this.status = "PENDING_APPROVAL";
     }
 
+    public PatchProposal(String id, String repositoryId, String title, String patchContent,
+                         String patchHash, String createdBy, Instant now) {
+        this(repositoryId, null, null, title, patchContent, patchHash, createdBy, now);
+        this.id = id;
+        this.status = "APPROVED";
+    }
+
     public String getId() {
         return id;
     }
@@ -63,6 +71,10 @@ public class PatchProposal {
 
     public String getTitle() {
         return title;
+    }
+
+    public String getAiExplanation() {
+        return aiExplanation;
     }
 
     public String getPatchContent() {
@@ -91,5 +103,9 @@ public class PatchProposal {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public void setAiExplanation(String aiExplanation) {
+        this.aiExplanation = aiExplanation;
     }
 }

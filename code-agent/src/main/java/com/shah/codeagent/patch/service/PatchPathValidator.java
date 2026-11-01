@@ -1,7 +1,11 @@
 package com.shah.codeagent.patch.service;
 
+import org.eclipse.jgit.patch.Patch;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -17,6 +21,7 @@ public class PatchPathValidator {
     public Set<String> validate(String patch) {
         if (patch == null || patch.isBlank()) throw new UnsafePatchException("Patch is empty.");
         if (patch.indexOf('\0') >= 0) throw new UnsafePatchException("NUL bytes are forbidden.");
+        validateFormat(patch);
         Set<String> paths = new LinkedHashSet<>();
         for (String line : patch.split("\\R")) {
             Matcher matcher = DIFF.matcher(line);
@@ -36,6 +41,18 @@ public class PatchPathValidator {
         if (paths.isEmpty())
             throw new UnsafePatchException("Patch must contain at least one 'diff --git' file header.");
         return Collections.unmodifiableSet(paths);
+    }
+
+    private static void validateFormat(String patchText) {
+        Patch parsed = new Patch();
+        try {
+            parsed.parse(new ByteArrayInputStream(patchText.getBytes(StandardCharsets.UTF_8)));
+        } catch (IOException exception) {
+            throw new UnsafePatchException("Patch could not be parsed as a unified diff.");
+        }
+        if (!parsed.getErrors().isEmpty()) {
+            throw new UnsafePatchException("Patch contains a malformed unified diff hunk.");
+        }
     }
 
     private void validatePath(String raw) {

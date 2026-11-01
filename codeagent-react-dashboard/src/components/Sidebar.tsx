@@ -1,7 +1,7 @@
 import { Bot, ChevronDown, ShieldCheck } from "lucide-react";
 import { navigation, type Page } from "../navigation";
 
-export function Sidebar({ page, onPage }: { page: Page; onPage: (page: Page) => void }) {
+export function Sidebar({ page, onPage, username }: { page: Page; onPage: (page: Page) => void; username?: string }) {
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -28,8 +28,8 @@ export function Sidebar({ page, onPage }: { page: Page; onPage: (page: Page) => 
           <div><b>Human approval enabled</b><small>AI proposes. You decide.</small></div>
         </div>
         <div className="profile">
-          <span>ES</span>
-          <div><b>Workspace Admin</b><small>admin@shahlabs.dev</small></div>
+          <span>{username?.slice(0, 2).toUpperCase() ?? "AI"}</span>
+            <div><b>{username ?? "Authenticated user"}</b><small>Backend account</small></div>
           <ChevronDown size={14} />
         </div>
       </div>

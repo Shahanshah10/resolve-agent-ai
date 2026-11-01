@@ -10,10 +10,12 @@ export function ActivityRows({ summary }: { summary: DashboardSummary }) {
         return (
           <div className="activityrow" key={activity.id}>
             <span className={`activityicon ${activity.kind}`}><Icon size={15} /></span>
-            <div><b>{activity.title}</b><p>{activity.detail}</p><small><Clock3 size={11} /> {activity.time}</small></div>
+            <div><b>{activity.title}</b><p>{activity.detail} · {activity.actor}</p>
+              <small><Clock3 size={11} /> {activity.time} · Correlation {activity.correlationId}</small></div>
           </div>
         );
       })}
+      {!summary.recentActivity.length && <div className="empty">No activity recorded yet.</div>}
     </div>
   );
 }

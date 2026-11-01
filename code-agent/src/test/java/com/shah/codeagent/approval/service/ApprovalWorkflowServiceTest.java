@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.List;
 import java.util.Optional;
 
@@ -38,10 +39,40 @@ class ApprovalWorkflowServiceTest {
     @Test void createsProposalBindsHashAndEmailsConfiguredReviewer() {
         when(proposals.save(any(PatchProposal.class))).thenAnswer(inv -> { PatchProposal p=inv.getArgument(0); setId(p,"proposal-1"); return p; });
         when(approvals.save(any(ApprovalRequest.class))).thenAnswer(inv -> { ApprovalRequest a=inv.getArgument(0); setId(a,"approval-1"); return a; });
-        PatchProposal p = service.createProposal("repo-1", "Fix null handling", "diff --git a/A.java b/A.java", "developer");
+        PatchProposal p = service.createProposal("repo-1", "issue-1", "abc123", "Fix null handling",
+                "diff --git a/A.java b/A.java", "developer", "AI explanation", "Reviewer comment");
         assertEquals(64, p.getPatchHash().length());
         verify(emails).sendApprovalRequest(eq("reviewer@example.com"), eq("reviewer"), eq("proposal-1"),
-                eq("Fix null handling"), eq(p.getPatchHash()), anyString(), eq("approval-1"));
+                eq("Fix null handling"), eq(p.getPatchHash()), anyString(), eq("approval-1"), eq("Reviewer comment"));
+    }
+
+    @Test void aggregatesBatchProposalNotificationsIntoOneEmailPerReviewer() {
+        AtomicInteger proposalIds = new AtomicInteger();
+        AtomicInteger approvalIds = new AtomicInteger();
+        when(proposals.save(any(PatchProposal.class))).thenAnswer(inv -> {
+            PatchProposal proposal = inv.getArgument(0);
+            setId(proposal, "proposal-" + proposalIds.incrementAndGet());
+            return proposal;
+        });
+        when(approvals.save(any(ApprovalRequest.class))).thenAnswer(inv -> {
+            ApprovalRequest approval = inv.getArgument(0);
+            setId(approval, "approval-" + approvalIds.incrementAndGet());
+            return approval;
+        });
+
+        ApprovalWorkflowService.ProposalNotificationBatch batch = service.newProposalNotificationBatch();
+        service.createProposal("repo-1", "issue-1", "abc", "First fix", "patch-1",
+                "developer", "explanation-1", "comment-1", batch);
+        service.createProposal("repo-1", "issue-2", "abc", "Second fix", "patch-2",
+                "developer", "explanation-2", "comment-2", batch);
+
+        verify(emails, never()).sendApprovalRequest(anyString(), anyString(), anyString(), anyString(),
+                anyString(), anyString(), anyString(), any());
+        service.sendProposalNotifications(batch);
+        verify(emails, times(1)).sendApprovalBatchRequest(eq("reviewer@example.com"), eq("reviewer"),
+                argThat(items -> items.size() == 2
+                        && items.stream().map(ApprovalEmailService.ApprovalEmailItem::proposalId).toList()
+                        .equals(List.of("proposal-1", "proposal-2"))));
     }
 
     @Test void refusesUnknownReviewerBeforeConsumingToken() {

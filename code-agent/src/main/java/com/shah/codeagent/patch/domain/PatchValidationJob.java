@@ -18,6 +18,10 @@ public class PatchValidationJob {
     private String approvedPatchHash;
     private String branchName;
     private String pullRequestUrl;
+    private Integer pullRequestNumber;
+    private Boolean testsPassed;
+    private Integer testExitCode;
+    private Boolean testTimedOut;
     private String failureCode;
     private String failureMessage;
     private String requestedBy;
@@ -48,8 +52,13 @@ public class PatchValidationJob {
     }
 
     public void passed(String branch, String prUrl, Instant now) {
+        passed(branch, null, prUrl, now);
+    }
+
+    public void passed(String branch, Integer prNumber, String prUrl, Instant now) {
         this.status = "PULL_REQUEST_CREATED";
         this.branchName = branch;
+        this.pullRequestNumber = prNumber;
         this.pullRequestUrl = prUrl;
         this.finishedAt = now;
     }
@@ -59,6 +68,12 @@ public class PatchValidationJob {
         this.failureCode = code;
         this.failureMessage = safe(message);
         this.finishedAt = now;
+    }
+
+    public void recordTestResult(boolean passed, int exitCode, boolean timedOut) {
+        this.testsPassed = passed;
+        this.testExitCode = exitCode;
+        this.testTimedOut = timedOut;
     }
 
     private static String safe(String value) {
@@ -88,6 +103,22 @@ public class PatchValidationJob {
 
     public String getPullRequestUrl() {
         return pullRequestUrl;
+    }
+
+    public Integer getPullRequestNumber() {
+        return pullRequestNumber;
+    }
+
+    public Boolean getTestsPassed() {
+        return testsPassed;
+    }
+
+    public Integer getTestExitCode() {
+        return testExitCode;
+    }
+
+    public Boolean getTestTimedOut() {
+        return testTimedOut;
     }
 
     public String getFailureCode() {

@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -48,8 +49,21 @@ public class ScanWorker {
         Instant now = Instant.now();
         ScanJob job = jobs.claimNext(workerId, now, now.plus(2, ChronoUnit.MINUTES));
         if (job == null) return false;
+        String previousCorrelationId = MDC.get("correlationId");
+        if (job.getCorrelationId() != null) MDC.put("correlationId", job.getCorrelationId());
+        try {
+            return process(job);
+        } finally {
+            if (previousCorrelationId == null) MDC.remove("correlationId");
+            else MDC.put("correlationId", previousCorrelationId);
+        }
+    }
+
+    private boolean process(ScanJob job) {
         RepositoryScan scan = new RepositoryScan(job.getRepositoryId(), job.getId(), Instant.now());
         scan = scans.save(scan);
+        log.info("workflow_event action=scan_execution outcome=started repositoryId={} jobId={} correlationId={}",
+                job.getRepositoryId(), job.getId(), MDC.get("correlationId"));
         try {
             var registration = repositories.findById(job.getRepositoryId())
                     .orElseThrow(() -> new IllegalStateException("Repository registration no longer exists."));
@@ -70,6 +84,8 @@ public class ScanWorker {
             scan.complete(checkoutRevision, checkoutBranch, count, Instant.now());
             scans.save(scan);
             job.markCompleted(scan.getId()); jobs.save(job);
+            log.info("workflow_event action=scan_execution outcome=completed repositoryId={} jobId={} findingCount={} correlationId={}",
+                    job.getRepositoryId(), job.getId(), count, MDC.get("correlationId"));
         } catch (Exception ex) {
             scan.fail("SCAN_FAILED", Instant.now()); scans.save(scan);
             String safeMessage = ex.getMessage() == null ? "Scan failed." : ex.getMessage().replaceAll("(?i)(token|authorization|password)\\s*[:=]\\s*\\S+", "$1=[REDACTED]");
@@ -81,7 +97,8 @@ public class ScanWorker {
                 job.markFailed("SCAN_FAILED", safeMessage.length() > 500 ? safeMessage.substring(0, 500) : safeMessage);
                 jobs.save(job);
             }
-            log.warn("Scan job {} failed on attempt {} (details intentionally restricted)", job.getId(), job.getAttempts());
+            log.warn("workflow_event action=scan_execution outcome=failed jobId={} attempt={} correlationId={}",
+                    job.getId(), job.getAttempts(), MDC.get("correlationId"));
         }
         return true;
     }

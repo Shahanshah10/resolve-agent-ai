@@ -90,7 +90,7 @@ class GitHubPullRequestClientTest {
         IllegalStateException error = assertThrows(IllegalStateException.class,
                 () -> fixture.facade.createPullRequest("acme", "app", "head", "main", "title", "body"));
 
-        assertEquals("GitHub did not return a pull request URL.", error.getMessage());
+        assertEquals("GitHub did not return a pull request URL and number.", error.getMessage());
     }
 
     @Test
@@ -134,8 +134,12 @@ class GitHubPullRequestClientTest {
             json = url == null ? null : mock(JsonNode.class);
             urlNode = url == null ? null : mock(JsonNode.class);
             if (json != null) {
+                JsonNode numberNode = mock(JsonNode.class);
                 when(json.path("html_url")).thenReturn(urlNode);
+                when(json.path("number")).thenReturn(numberNode);
                 when(urlNode.asString()).thenReturn(url);
+                when(numberNode.isNumber()).thenReturn(true);
+                when(numberNode.asInt()).thenReturn(42);
             }
             when(builder.build()).thenReturn(client);
             when(client.post()).thenReturn(post);
